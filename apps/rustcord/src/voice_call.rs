@@ -1262,6 +1262,7 @@ impl RustCord {
     pub fn toggle_soundboard_mute(&mut self, user: Id) {
         if !self.voice_ui.prefs.local_soundboard_mutes.remove(&user.0) {
             self.voice_ui.prefs.local_soundboard_mutes.insert(user.0);
+            self.stop_user_soundboard(user);
         }
         self.voice_ui.changed();
     }
