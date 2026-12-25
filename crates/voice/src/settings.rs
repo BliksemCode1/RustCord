@@ -36,7 +36,7 @@ pub struct AudioSettings {
     /// Play your own microphone (after processing, before the send gate) on the speakers
     /// while a call captures it: off while muted or deafened.
     pub listen_to_mic: bool,
-    /// Input sensitivity: the microphone level (dBFS, `-80.0..=0.0`) above which you are sent
+    /// Input sensitivity: the microphone level (dBFS, `-100.0..=0.0`) above which you are sent
     /// and shown as speaking. Quieter sound, such as headphone bleed, is dropped.
     pub input_sensitivity_db: f32,
     /// Discord's "Automatically determine input sensitivity": while Voice Isolation runs,
@@ -44,7 +44,7 @@ pub struct AudioSettings {
     /// `input_sensitivity_db`. Without Voice Isolation it does nothing (so it never runs
     /// RNNoise by itself).
     pub automatic_sensitivity: bool,
-    /// "Studio": an open microphone. The send gate lets everything through, whatever the
+    /// An open microphone ("Studio", or Custom without its gate). The send gate lets everything through, whatever the
     /// input sensitivity; mute and Push to Talk still decide.
     pub open_mic: bool,
     /// Discord's "Stream Attenuation": how much (`0.0..=1.0`) watched Go Live audio is
@@ -108,7 +108,7 @@ pub fn set_audio_settings(settings: &AudioSettings) {
     GAIN_CONTROL.store(settings.automatic_gain_control, Ordering::Release);
     LISTEN.store(settings.listen_to_mic, Ordering::Release);
     let sensitivity = if settings.input_sensitivity_db.is_finite() {
-        settings.input_sensitivity_db.clamp(-80.0, 0.0).round() as i16
+        settings.input_sensitivity_db.clamp(-100.0, 0.0).round() as i16
     } else {
         crate::audio::SEND_THRESHOLD_DB
     };
@@ -159,7 +159,8 @@ pub(crate) fn automatic_sensitivity() -> bool {
     AUTO_SENSITIVITY.load(Ordering::Acquire) && ISOLATION.load(Ordering::Acquire)
 }
 
-/// The microphone is sent as it is, without a send gate ("Studio").
+/// The microphone is sent as it is, without a send gate ("Studio", or Custom
+/// without its gate).
 pub(crate) fn open_mic() -> bool {
     OPEN_MIC.load(Ordering::Acquire)
 }
@@ -588,7 +589,7 @@ mod tests {
         });
         let now = audio_settings();
         assert!(now.listen_to_mic && now.echo_cancellation);
-        assert_eq!(now.input_sensitivity_db, -80.0);
+        assert_eq!(now.input_sensitivity_db, -100.0);
         assert_eq!(now.input_device.as_deref(), Some("wasapi:mic"));
         assert_eq!((now.input_volume, now.output_volume), (1.0, 1.0));
         assert!(now.voice_isolation && now.automatic_gain_control && now.automatic_sensitivity);

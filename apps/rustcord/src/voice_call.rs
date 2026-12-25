@@ -380,7 +380,7 @@ pub struct VoicePrefs {
     pub echo_cancellation: bool,
     /// "Listen to Microphone": hear your own microphone while a call captures it.
     pub listen_to_mic: bool,
-    /// Input sensitivity: the level (dBFS, -70 to 0) above which your microphone is sent.
+    /// Input sensitivity: the level (dBFS, -100 to 0) above which your microphone is sent.
     pub input_sensitivity: f32,
     /// "Automatically determine input sensitivity" as chosen; `None` (never chosen) is on
     /// only while `input_sensitivity` is still the default, so a level set by hand before
@@ -435,6 +435,8 @@ pub struct VoicePrefs {
     pub toggle_streamer_mode_mods: u32,
     /// Input Profile → Custom: the processing switches are yours to set.
     pub custom_profile: bool,
+    /// Custom's "Always Open": everything is sent, whatever the input sensitivity.
+    pub always_open: bool,
     /// Chosen camera (`voice::CameraDevice::id`) and its name; `None`: the first one.
     pub camera_device: Option<String>,
     pub camera_device_name: Option<String>,
@@ -531,6 +533,7 @@ impl Default for VoicePrefs {
             toggle_deafen_key: 0,
             toggle_deafen_mods: 0,
             custom_profile: false,
+            always_open: false,
             camera_device: None,
             camera_device_name: None,
             always_preview_video: false,
@@ -652,10 +655,15 @@ impl VoicePrefs {
         self.voice_isolation && self.auto_sensitivity()
     }
 
-    /// The Studio profile: an open microphone, sent as it is without a send gate.
+    /// An open microphone, without a send gate: the Studio profile, or Custom's Always Open.
     /// (Never with Push to Talk: until it has a key, the input sensitivity still applies.)
     pub fn open_mic(&self) -> bool {
-        !self.push_to_talk && self.input_profile() == Some(InputProfile::Studio)
+        !self.push_to_talk
+            && match self.input_profile() {
+                Some(InputProfile::Studio) => true,
+                Some(InputProfile::Custom) => self.always_open,
+                Some(InputProfile::VoiceIsolation) | None => false,
+            }
     }
 
     /// The chosen input profile; `None` while the call's Noise Suppression switch is off,
@@ -685,7 +693,7 @@ impl VoicePrefs {
         self.studio = false;
     }
 
-    /// The input sensitivity slider is what decides now (not Studio, nor automatic).
+    /// The input sensitivity slider is what decides now (not an open microphone, nor automatic).
     pub fn manual_sensitivity(&self) -> bool {
         !self.open_mic() && !self.auto_sensitivity_on()
     }
@@ -2484,6 +2492,12 @@ mod tests {
         assert!(!keyless.audio().open_mic && keyless.manual_sensitivity());
         let custom = VoicePrefs { custom_profile: true, voice_isolation: false, echo_cancellation: true, ..p };
         assert!(custom.audio().echo_cancellation);
+        // Always Open is Custom's: with noise suppression too, and left alone by the others.
+        let open = VoicePrefs { always_open: true, voice_isolation: true, ..custom.clone() };
+        assert!(open.audio().open_mic && open.audio().voice_isolation && !open.manual_sensitivity());
+        assert!(!VoicePrefs { custom_profile: false, ..open.clone() }.audio().open_mic);
+        assert!(!VoicePrefs { custom_profile: false, voice_isolation: false, ..open.clone() }.audio().open_mic);
+        assert!(!VoicePrefs { push_to_talk: true, ptt_key: 0, ..open }.audio().open_mic);
         assert!(!custom.audio().open_mic && custom.manual_sensitivity() && custom.meter_mark() == custom.input_sensitivity);
     }
 
